@@ -61,7 +61,7 @@ class TexturePackerServiceTest {
     @Test
     void cleanRemovesOnlyPagesOfTheAtlas() throws IOException {
         Path targetDir = Files.createDirectories(tempDir.resolve("target"));
-        for (String name : List.of("fonts.atlas", "fonts.png", "fonts2.png", "fonts7.png",
+        for (String name : List.of("fonts.atlas", "fonts.png", "fonts2.png", "fonts7.png", "fonts.ktx2", "fonts2.ktx2",
                 "fonts_extra.png", "fontsx.png", "arial.png", "other.atlas")) {
             Files.writeString(targetDir.resolve(name), "");
         }

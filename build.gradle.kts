@@ -18,10 +18,18 @@ repositories {
     mavenCentral()
 }
 
+val lwjglVersion = "3.4.3"
+
 dependencies {
     implementation("com.github.tommyettinger:libgdx-texturepacker:1.14.0.0")
     implementation("com.badlogicgames.gdx:gdx:1.14.2")
     implementation("com.eclipsesource.minimal-json:minimal-json:0.9.5")
+    implementation("org.lwjgl:lwjgl:$lwjglVersion")
+    implementation("org.lwjgl:lwjgl-ktx:$lwjglVersion")
+    for (platform in listOf("linux", "linux-arm64", "macos", "macos-arm64", "windows", "windows-arm64")) {
+        runtimeOnly("org.lwjgl:lwjgl:$lwjglVersion:natives-$platform")
+        runtimeOnly("org.lwjgl:lwjgl-ktx:$lwjglVersion:natives-$platform")
+    }
 
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")

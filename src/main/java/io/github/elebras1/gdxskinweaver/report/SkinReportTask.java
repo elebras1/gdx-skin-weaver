@@ -14,6 +14,9 @@ public abstract class SkinReportTask extends DefaultTask {
     @InputDirectory
     public abstract DirectoryProperty getSkinsDir();
 
+    @InputDirectory
+    public abstract DirectoryProperty getPagesDir();
+
     @Input
     public abstract Property<String> getAtlasExtension();
 
@@ -28,6 +31,6 @@ public abstract class SkinReportTask extends DefaultTask {
     @TaskAction
     public void generate() {
         new SkinReportGenerator().generate(getSkinsDir().get().getAsFile(), getReportFile().get().getAsFile(),
-                getAtlasExtension().get());
+                getAtlasExtension().get(), getPagesDir().get().getAsFile());
     }
 }

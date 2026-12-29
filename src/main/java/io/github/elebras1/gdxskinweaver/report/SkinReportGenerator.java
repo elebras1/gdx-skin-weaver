@@ -67,8 +67,8 @@ public class SkinReportGenerator {
 
     private final AtlasRegionReader atlasRegionReader = new AtlasRegionReader();
 
-    public void generate(File skinsDir, File reportFile, String atlasExtension) {
-        List<SkinData> skins = collect(skinsDir.toPath(), normalizeAtlasExtension(atlasExtension));
+    public void generate(File skinsDir, File reportFile, String atlasExtension, File pagesDir) {
+        List<SkinData> skins = collect(skinsDir.toPath(), normalizeAtlasExtension(atlasExtension), pagesDir.toPath());
         String html = render(skins);
 
         try {
@@ -79,7 +79,7 @@ public class SkinReportGenerator {
         }
     }
 
-    private List<SkinData> collect(Path skinsDir, String atlasExtension) {
+    private List<SkinData> collect(Path skinsDir, String atlasExtension, Path pagesDir) {
         if (!Files.isDirectory(skinsDir)) {
             return List.of();
         }
@@ -105,7 +105,7 @@ public class SkinReportGenerator {
 
             String relativePath = skinsDir.relativize(skinFile).toString().replace('\\', '/');
             SkinData data = new SkinData("skin-" + index++, relativePath, skin);
-            readAtlas(skinFile, atlasExtension, data);
+            readAtlas(skinFile, atlasExtension, pagesDir.resolve(skinsDir.relativize(skinFile.getParent())), data);
             skins.add(data);
         }
         return skins;
@@ -123,7 +123,7 @@ public class SkinReportGenerator {
         }
     }
 
-    private void readAtlas(Path skinFile, String atlasExtension, SkinData data) {
+    private void readAtlas(Path skinFile, String atlasExtension, Path ktx2SourceDir, SkinData data) {
         Path atlasFile = skinFile.resolveSibling(fileStem(skinFile) + atlasExtension);
         if (!Files.isRegularFile(atlasFile)) {
             return;
@@ -135,7 +135,10 @@ public class SkinReportGenerator {
             data.layout = layout;
             for (PageData page : layout.pages()) {
                 data.pages.put(page.name(), page);
-                data.pageUrls.put(page.name(), atlasFile.getParent().resolve(page.name()).toUri().toString());
+                Path image = page.name().endsWith(".ktx2")
+                        ? ktx2SourceDir.resolve(fileStem(Path.of(page.name())) + ".png")
+                        : atlasFile.resolveSibling(page.name());
+                data.pageUrls.put(page.name(), image.toUri().toString());
             }
             for (AtlasRegionData region : layout.regions()) {
                 data.regions.putIfAbsent(region.skinName(), region);

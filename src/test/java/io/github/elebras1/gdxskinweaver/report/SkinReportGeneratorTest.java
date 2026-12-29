@@ -47,7 +47,7 @@ class SkinReportGeneratorTest {
         writePng(ui.resolve("ui.png"));
 
         Path report = tempDir.resolve("out/index.html");
-        new SkinReportGenerator().generate(skins.toFile(), report.toFile(), ".atlas");
+        new SkinReportGenerator().generate(skins.toFile(), report.toFile(), ".atlas", tempDir.resolve("pages").toFile());
 
         String html = Files.readString(report, StandardCharsets.UTF_8);
         assertTrue(html.contains("Skin Weaver report"));

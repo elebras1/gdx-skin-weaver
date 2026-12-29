@@ -13,6 +13,7 @@ Gradle plugin that packs libGDX texture atlases and generates skin JSON from ass
 - Validates hand-written skin JSON and reports missing drawables, fonts, colors and duplicate atlas regions.
 - Exposes the texture packer settings (page size, padding, filters, ...).
 - Can keep font page images out of the folder atlas, or stop copying the page images it packs.
+- Can write atlas pages as GPU-compressed KTX2 (BC7) files instead of PNG.
 - Generates an HTML preview report of drawables, styles, fonts and colors.
 - Can generate a catalog of all skin JSON paths (disabled by default), with a configurable path prefix.
 - Writes generated styles in the same order on every run.
@@ -130,12 +131,32 @@ Useful options:
 | `wrapX`, `wrapY` | `ClampToEdge` | Atlas wrap mode. |
 | `flattenPaths` | `true` | Strip directories from region names. |
 | `useIndexes` | `true` | Turn `frame_0`, `frame_1`, ... into indexed regions. |
-| `outputFormat` | `png` | Page format (`png`, `jpg`, ...). |
+| `outputFormat` | `png` | Page format (`png`, `jpg`, `ktx2`, ...). See [KTX2 pages](#ktx2-pages). |
 | `atlasExtension` | `.atlas` | Atlas file extension. |
 | `prettyPrint` | `false` | Pretty-print the atlas file. |
 
 The plugin removes the previous atlas and its pages before packing, so changing the packer settings
 or removing an asset does not leave stale regions behind.
+
+### KTX2 pages
+Atlas pages can be written as KTX2 files with BC7 blocks. The GPU reads these blocks directly, so a page takes four
+times less video memory than an RGBA8 one and loads faster than a PNG.
+
+```kotlin
+extensions.configure<io.github.elebras1.gdxskinweaver.SkinWeaverExtension>("skinWeaver") {
+    packer.outputFormat.set("ktx2")
+}
+```
+
+- Pages use the `BC7_SRGB_BLOCK` format, one mip level and zlib supercompression. BC7 is lossy.
+- Page sizes are always multiples of four. Mipmap `filterMin` values are refused.
+- The encoder is libktx, through LWJGL. It runs on Linux, macOS and Windows and needs no external tool.
+- Encoding is slow, so each page is kept in `build/skin-weaver/ktx2-cache` and encoded again only when it changes.
+- The PNG version of each page is kept in `build/skin-weaver/pages` for the HTML preview.
+- Font pages copied next to the `.fnt` files stay in PNG.
+
+The game must be able to load these files: libGDX itself has no KTX2 loader, and the GPU must support BC7, which
+desktop GPUs do and most mobile GPUs do not.
 
 ### Generated name constants
 `weaveSkins` also generates a Java constants file from the generated atlases and skin JSON files.
@@ -301,6 +322,7 @@ extensions.configure<io.github.elebras1.gdxskinweaver.SkinWeaverExtension>("skin
 ## Output
 For each scanned folder, the plugin writes:
 - `<folder>.atlas` (atlas name matches the folder name, font pages included unless `packFontPages` is disabled).
+- `<folder>.png`, `<folder>2.png`, ... (atlas pages, `.ktx2` with the `ktx2` output format).
 - `<folder>.json` (generated or merged).
 - Fonts and font pages copied next to the atlas (pages are skipped when `copyPackedFontPages` is disabled).
 

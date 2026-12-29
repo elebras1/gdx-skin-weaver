@@ -11,8 +11,11 @@ import io.github.elebras1.gdxskinweaver.skin.SkinFileHandler;
 import io.github.elebras1.gdxskinweaver.skin.SkinGenerationConfig;
 import io.github.elebras1.gdxskinweaver.skin.SkinValidator;
 import io.github.elebras1.gdxskinweaver.staging.StagingPreparer;
+import io.github.elebras1.gdxskinweaver.texture.Ktx2Encoder;
+import io.github.elebras1.gdxskinweaver.texture.Ktx2PageConverter;
 import io.github.elebras1.gdxskinweaver.util.SkinWeaverPaths;
 import org.gradle.api.DefaultTask;
+import org.gradle.api.InvalidUserDataException;
 import org.gradle.api.file.DirectoryProperty;
 import org.gradle.api.file.FileTree;
 import org.gradle.api.provider.ListProperty;
@@ -30,9 +33,12 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 @CacheableTask
@@ -114,14 +120,22 @@ public abstract class GdxSkinWeaverTask extends DefaultTask {
     @OutputDirectory
     public abstract DirectoryProperty getNamesOutputDir();
 
+    @OutputDirectory
+    public abstract DirectoryProperty getPagesDir();
+
+    @Internal
+    public abstract DirectoryProperty getKtx2CacheDir();
+
     private final WeaveProcessor weaveProcessor;
     private final SkinNamesGenerator skinNamesGenerator;
+    private final Ktx2PageConverter ktx2PageConverter;
 
     public GdxSkinWeaverTask() {
         SkinJsonService skinService = new SkinJsonService();
         this.weaveProcessor = new WeaveProcessor(new DirectoryScanner(), new StagingPreparer(), new FontPageCopier(),
                 new TexturePackerService(), new SkinFileHandler(skinService), new SkinValidator());
         this.skinNamesGenerator = new SkinNamesGenerator();
+        this.ktx2PageConverter = new Ktx2PageConverter(new Ktx2Encoder());
 
         getPackerOptions().convention(Collections.emptyMap());
         getGenerateLabelStyles().convention(true);
@@ -135,13 +149,20 @@ public abstract class GdxSkinWeaverTask extends DefaultTask {
         getNamesClassName().convention("SkinNames");
         getSkinCatalog().convention(false);
         getNamesOutputDir().convention(getProject().getLayout().getBuildDirectory().dir("generated/sources/skinWeaver/java"));
+        getPagesDir().convention(getProject().getLayout().getBuildDirectory().dir("skin-weaver/pages"));
+        getKtx2CacheDir().convention(getProject().getLayout().getBuildDirectory().dir("skin-weaver/ktx2-cache"));
     }
 
     @TaskAction
-    public void weave() {
+    public void weave() throws IOException {
         File assetsDir = this.getAssetsDir().get().getAsFile();
         File outputDir = this.getOutputDir().get().getAsFile();
         SkinWeaverPaths.requireSafeOutputDir(assetsDir, outputDir);
+        Map<String, String> packerOptions = this.getPackerOptions().get();
+        boolean ktx2 = TexturePackerService.isKtx2(packerOptions);
+        if (ktx2) {
+            requireNoMipmaps(packerOptions.getOrDefault("filterMin", ""));
+        }
 
         Path assetsRoot = assetsDir.toPath();
         String relativeOutput = assetsRoot.relativize(outputDir.toPath()).toString().replace('\\', '/');
@@ -154,24 +175,36 @@ public abstract class GdxSkinWeaverTask extends DefaultTask {
                 this.getLabelStyleColors().get(),
                 this.getDefaultLabelColor().getOrNull(),
                 this.getValidateSkins().get(),
-                Boolean.parseBoolean(this.getPackerOptions().get().getOrDefault("flattenPaths", "true"))
+                Boolean.parseBoolean(packerOptions.getOrDefault("flattenPaths", "true"))
         );
 
         WeaveContext context = new WeaveContext(assetsRoot, outputDir, excludedDirsWithOutput, getTemporaryDir(),
-                this.getPackerOptions().get(), this.getPackFontPages().get(), this.getCopyPackedFontPages().get(),
+                packerOptions, this.getPackFontPages().get(), this.getCopyPackedFontPages().get(),
                 skinGenerationConfig);
         weaveProcessor.process(assetsDir, context);
+        if (ktx2) {
+            this.ktx2PageConverter.convert(outputDir.toPath(),
+                    TexturePackerService.atlasExtension(packerOptions.get("atlasExtension")),
+                    this.getPagesDir().get().getAsFile().toPath(), this.getKtx2CacheDir().get().getAsFile().toPath());
+        }
 
         if (this.getGenerateNames().get()) {
             this.skinNamesGenerator.generate(outputDir, this.getNamesOutputDir().get().getAsFile(),
                     this.getNamesPackage().get(), this.getNamesClassName().get(),
-                    this.getPackerOptions().get().getOrDefault("atlasExtension", ".atlas"),
+                    packerOptions.getOrDefault("atlasExtension", ".atlas"),
                     this.getSkinCatalog().get(), this.getSkinCatalogPrefix().isPresent()
                             ? this.getSkinCatalogPrefix().get()
                             : skinCatalogPrefix(assetsDir, outputDir));
         } else {
             this.skinNamesGenerator.clean(this.getNamesOutputDir().get().getAsFile(),
                     this.getNamesPackage().get(), this.getNamesClassName().get());
+        }
+    }
+
+    private void requireNoMipmaps(String filterMin) {
+        if (filterMin.trim().toLowerCase(Locale.ROOT).startsWith("mipmap")) {
+            throw new InvalidUserDataException("skinWeaver.packer.filterMin (" + filterMin
+                    + ") needs mipmaps, which the ktx2 output format does not generate.");
         }
     }
 

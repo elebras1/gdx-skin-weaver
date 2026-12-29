@@ -66,6 +66,7 @@ public class GdxSkinWeaver implements Plugin<Project> {
 
             SkinReportTask reportTask = reportTaskProvider.get();
             reportTask.getSkinsDir().set(skinWeaverTask.getOutputDir());
+            reportTask.getPagesDir().set(skinWeaverTask.getPagesDir());
             reportTask.getAtlasExtension().set(extension.getPacker().getAtlasExtension());
             reportTask.dependsOn(taskProvider);
 

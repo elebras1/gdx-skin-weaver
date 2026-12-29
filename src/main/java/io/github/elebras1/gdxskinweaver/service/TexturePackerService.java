@@ -11,6 +11,12 @@ import java.util.regex.Pattern;
 
 public class TexturePackerService {
 
+    private static final String KTX2_FORMAT = "ktx2";
+
+    public static boolean isKtx2(Map<String, String> options) {
+        return KTX2_FORMAT.equalsIgnoreCase(options.getOrDefault("outputFormat", "").trim());
+    }
+
     public void pack(File sourceDir, File targetDir, String atlasName, List<File> images) {
         pack(sourceDir, targetDir, atlasName, images, Map.of());
     }
@@ -49,7 +55,7 @@ public class TexturePackerService {
         deleteQuietly(new File(targetDir, atlasName + atlasExtension));
 
         String pageSuffix = pageSuffixPattern(atlasName);
-        for (String imageExtension : List.of(".png", ".jpg", ".jpeg", ".cbt")) {
+        for (String imageExtension : List.of(".png", ".jpg", ".jpeg", ".cbt", ".ktx2")) {
             String pattern = Pattern.quote(atlasName) + pageSuffix + Pattern.quote(imageExtension);
             File[] pages = targetDir.listFiles((dir, name) -> name.matches(pattern) && !preservedFiles.contains(name));
             if (pages != null) {
@@ -81,7 +87,7 @@ public class TexturePackerService {
     private TexturePacker.Settings createSettings(Map<String, String> options) {
         TexturePacker.Settings settings = new TexturePacker.Settings();
         settings.pot = boolValue(options, "pot", true);
-        settings.multipleOfFour = boolValue(options, "multipleOfFour", false);
+        settings.multipleOfFour = isKtx2(options) || boolValue(options, "multipleOfFour", false);
         settings.paddingX = intValue(options, "paddingX", 2);
         settings.paddingY = intValue(options, "paddingY", 2);
         settings.edgePadding = boolValue(options, "edgePadding", true);
@@ -99,7 +105,7 @@ public class TexturePackerService {
         settings.filterMag = filterValue(options, "filterMag", Texture.TextureFilter.Nearest);
         settings.wrapX = wrapValue(options, "wrapX", Texture.TextureWrap.ClampToEdge);
         settings.wrapY = wrapValue(options, "wrapY", Texture.TextureWrap.ClampToEdge);
-        settings.outputFormat = stringValue(options, "outputFormat", "png");
+        settings.outputFormat = isKtx2(options) ? "png" : stringValue(options, "outputFormat", "png");
         settings.jpegQuality = floatValue(options, "jpegQuality", 0.9f);
         settings.ignoreBlankImages = boolValue(options, "ignoreBlankImages", true);
         settings.fast = boolValue(options, "fast", false);
@@ -181,7 +187,7 @@ public class TexturePackerService {
         }
     }
 
-    private String atlasExtension(String extension) {
+    public static String atlasExtension(String extension) {
         if (extension == null || extension.isBlank()) {
             return ".atlas";
         }
